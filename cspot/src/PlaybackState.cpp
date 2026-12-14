@@ -102,6 +102,7 @@ void PlaybackState::setPlaybackState(const PlaybackState::State state) {
           ctx->timeProvider->getSyncedTimestamp();
       break;
     case State::Stopped:
+      innerFrame.state.status = PlayStatus_kPlayStatusStop;
       break;
     case State::Paused:
       // Update state and recalculate current song position

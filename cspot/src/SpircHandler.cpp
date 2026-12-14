@@ -80,6 +80,7 @@ void SpircHandler::subscribeToMercury() {
 void SpircHandler::loadTrackFromURI(const std::string& uri) {}
 
 void SpircHandler::notifyAudioEnded() {
+  playbackState->setPlaybackState(PlaybackState::State::Stopped);
   playbackState->updatePositionMs(0);
   notify();
   trackPlayer->resetState(true);
