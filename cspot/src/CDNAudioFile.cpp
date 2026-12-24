@@ -140,6 +140,13 @@ size_t CDNAudioFile::readBytes(uint8_t* dst, size_t bytes) {
               requestPosition, requestPosition + HTTP_BUFFER_SIZE - 1)});
       readCapacity = this->httpConnection->contentLength();
 
+      // It must include the position we want and fit in the buffer, but a server
+      // is free to ignore the range and send the whole file
+      if (readCapacity <= offsetPosition - requestPosition ||
+          readCapacity > this->httpBuffer.size()) {
+        throw std::runtime_error("Unexpected audio chunk size");
+      }
+
       this->httpConnection->stream().read((char*)this->httpBuffer.data(),
                                           readCapacity);
 

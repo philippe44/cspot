@@ -577,7 +577,10 @@ bool TrackQueue::skipTrackUnlocked(SkipDirection dir, bool expectNotify) {
     }
   } else {
     if (currentTracks.size() > currentTracksIndex + 1) {
-      preloadedTracks.pop_front();
+      // Nothing is loaded when the remote's index is out of its own list
+      if (!preloadedTracks.empty()) {
+        preloadedTracks.pop_front();
+      }
 
       if (!queueNextTrack(preloadedTracks.size() + 1)) {
         CSPOT_LOG(info, "Failed to queue next track");
