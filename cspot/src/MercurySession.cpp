@@ -148,8 +148,20 @@ void MercurySession::handlePacket() {
     this->connectionReadyCallback();
   }
 
+  try {
+    dispatchPacket(packet);
+  } catch (const std::runtime_error& e) {
+    CSPOT_LOG(error, "Ignoring malformed packet %d: %s", packet.command,
+              e.what());
+  }
+}
+
+void MercurySession::dispatchPacket(Packet& packet) {
   switch (static_cast<RequestType>(packet.command)) {
     case RequestType::COUNTRY_CODE_RESPONSE: {
+      if (packet.data.size() < 2) {
+        break;
+      }
       this->countryCode = std::string();
       this->countryCode.resize(2);
       memcpy(this->countryCode.data(), packet.data.data(), 2);
@@ -228,12 +240,19 @@ MercurySession::Response MercurySession::decodeResponse(
   auto partsNumber = ntohs(extract<uint16_t>(data, 11));
 
   auto headerSize = ntohs(extract<uint16_t>(data, 13));
+  if (headerSize > data.size() - 15) {
+    throw std::runtime_error("Truncated mercury header");
+  }
+
   auto headerBytes =
       std::vector<uint8_t>(data.begin() + 15, data.begin() + 15 + headerSize);
 
   auto pos = 15 + headerSize;
   while (pos < data.size()) {
     auto partSize = ntohs(extract<uint16_t>(data, pos));
+    if (partSize > data.size() - pos - 2) {
+      throw std::runtime_error("Truncated mercury part");
+    }
 
     response.parts.push_back(std::vector<uint8_t>(
         data.begin() + pos + 2, data.begin() + pos + 2 + partSize));
@@ -258,6 +277,12 @@ uint64_t MercurySession::executeSubscription(RequestType method,
 
   CSPOT_LOG(debug, "Executing Mercury Request, type %s",
             RequestTypeMap[method].c_str());
+
+  // It is built with what the remote sent (e.g. track's gid)
+  if (uri.size() >= sizeof(tempMercuryHeader.uri)) {
+    CSPOT_LOG(error, "Mercury uri is too long (%zu)", uri.size());
+    return 0;
+  }
 
   // Encode header
   pbPutString(uri, tempMercuryHeader.uri);

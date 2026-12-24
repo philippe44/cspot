@@ -20,6 +20,9 @@
 
 using namespace cspot;
 
+// Handshake packets are well below that
+static constexpr uint32_t MAX_PACKET_SIZE = 64 * 1024;
+
 static int getErrno() {
 #ifdef _WIN32
   int code = WSAGetLastError();
@@ -42,7 +45,7 @@ PlainConnection::~PlainConnection() {
 };
 
 void PlainConnection::connect(const std::string& apAddress) {
-  struct addrinfo h, *airoot, *ai;
+  struct addrinfo h, *airoot = nullptr, *ai;
   std::string hostname = apAddress.substr(0, apAddress.find(":"));
   std::string portStr =
       apAddress.substr(apAddress.find(":") + 1, apAddress.size());
@@ -53,7 +56,7 @@ void PlainConnection::connect(const std::string& apAddress) {
 
   // Lookup host
   if (getaddrinfo(hostname.c_str(), portStr.c_str(), &h, &airoot)) {
-    CSPOT_LOG(error, "getaddrinfo failed");
+    throw std::runtime_error("Can't resolve " + hostname);
   }
 
   // find the right ai, connect to server
@@ -107,6 +110,11 @@ std::vector<uint8_t> PlainConnection::recvPacket() {
   readBlock(packetBuffer.data(), 4);
   uint32_t packetSize = ntohl(extract<uint32_t>(packetBuffer, 0));
 
+  // Size includes its own 4 bytes and nothing is authenticated at this point
+  if (packetSize < 4 || packetSize > MAX_PACKET_SIZE) {
+    throw std::runtime_error("Invalid packet size");
+  }
+
   packetBuffer.resize(packetSize, 0);
 
   // Read actual data
@@ -137,6 +145,10 @@ void PlainConnection::readBlock(const uint8_t* dst, size_t size) {
 
   while (idx < size) {
     if ((n = recv(this->apSock, (char*)&dst[idx], size - idx, 0)) <= 0) {
+      // Closed by peer, errno is not set so it can't be used below
+      if (n == 0) {
+        throw std::runtime_error("Connection closed by peer");
+      }
       switch (getErrno()) {
         case EAGAIN:
         case ETIMEDOUT:

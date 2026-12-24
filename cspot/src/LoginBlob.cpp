@@ -2,6 +2,7 @@
 
 #include <stdio.h>           // for sprintf
 #include <initializer_list>  // for initializer_list
+#include <stdexcept>         // for runtime_error
 
 #include "BellLogger.h"                  // for AbstractLogger
 #include "ConstantParameters.h"          // for brandName, cspot, protoc...
@@ -31,6 +32,10 @@ LoginBlob::LoginBlob(std::string name) {
 std::vector<uint8_t> LoginBlob::decodeBlob(
     const std::vector<uint8_t>& blob, const std::vector<uint8_t>& sharedKey) {
   // 0:16 - iv; 17:-20 - blob; -20:0 - checksum
+  if (blob.size() < 16 + 20) {
+    throw std::runtime_error("Login blob too short");
+  }
+
   auto iv = std::vector<uint8_t>(blob.begin(), blob.begin() + 16);
   auto encrypted = std::vector<uint8_t>(blob.begin() + 16, blob.end() - 20);
   auto checksum = std::vector<uint8_t>(blob.end() - 20, blob.end());
@@ -56,7 +61,7 @@ std::vector<uint8_t> LoginBlob::decodeBlob(
 
   // Check checksum
   if (mac != checksum) {
-    CSPOT_LOG(error, "Mac doesn't match!");
+    throw std::runtime_error("Login blob checksum mismatch");
   }
 
   encryptionKey =
@@ -67,13 +72,13 @@ std::vector<uint8_t> LoginBlob::decodeBlob(
 }
 
 uint32_t LoginBlob::readBlobInt(const std::vector<uint8_t>& data) {
-  auto lo = data[blobSkipPosition];
+  auto lo = data.at(blobSkipPosition);
   if ((int)(lo & 0x80) == 0) {
     this->blobSkipPosition += 1;
     return lo;
   }
 
-  auto hi = data[blobSkipPosition + 1];
+  auto hi = data.at(blobSkipPosition + 1);
   this->blobSkipPosition += 2;
 
   return (uint32_t)((lo & 0x7f) | (hi << 7));
@@ -84,6 +89,10 @@ std::vector<uint8_t> LoginBlob::decodeBlobSecondary(
     const std::string& deviceId) {
   auto encryptedString = std::string(blob.begin(), blob.end());
   auto blobData = crypto->base64Decode(encryptedString);
+
+  if (blobData.size() < 16) {
+    throw std::runtime_error("Login data too short");
+  }
 
   crypto->sha1Init();
   crypto->sha1Update(std::vector<uint8_t>(deviceId.begin(), deviceId.end()));
@@ -120,9 +129,19 @@ void LoginBlob::loadZeroconf(const std::vector<uint8_t>& blob,
   blobSkipPosition = 1;
   blobSkipPosition += readBlobInt(loginData);
   blobSkipPosition += 1;
-  this->authType = readBlobInt(loginData);
+  auto authType = readBlobInt(loginData);
   blobSkipPosition += 1;
   auto authSize = readBlobInt(loginData);
+
+  // This comes from whoever can reach our HTTP server, so make sure it is
+  // consistent and that it fits in the login request
+  if (authSize > loginData.size() - blobSkipPosition ||
+      authSize > sizeof(LoginCredentials_auth_data_t::bytes) ||
+      username.size() >= sizeof(LoginCredentials::username)) {
+    throw std::runtime_error("Invalid login data");
+  }
+
+  this->authType = authType;
   this->username = username;
   this->authData =
       std::vector<uint8_t>(loginData.begin() + blobSkipPosition,

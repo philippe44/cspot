@@ -83,6 +83,10 @@ std::string bytesToHexString(const std::vector<uint8_t>& bytes);
  */
 template <typename T>
 T extract(const std::vector<unsigned char>& v, int pos) {
+  if (pos < 0 || v.size() < sizeof(T) || (size_t)pos > v.size() - sizeof(T)) {
+    throw std::runtime_error("Truncated packet");
+  }
+
   T value;
   memcpy(&value, &v[pos], sizeof(T));
   return value;

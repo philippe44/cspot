@@ -111,6 +111,7 @@ class MercurySession : public bell::Task, public cspot::Session {
   bell::Queue<cspot::Packet> packetQueue;
 
   void runTask() override;
+  void dispatchPacket(Packet& packet);
   void reconnect();
 
   std::unordered_map<uint64_t, ResponseCallback> callbacks;

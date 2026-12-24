@@ -115,10 +115,13 @@ void PlaybackState::setPlaybackState(const PlaybackState::State state) {
 }
 
 void PlaybackState::syncWithRemote() {
-  innerFrame.state.context_uri = (char*)realloc(
-      innerFrame.state.context_uri, strlen(remoteFrame.state.context_uri) + 1);
+  // The remote might not have set it
+  const char* uri =
+      remoteFrame.state.context_uri ? remoteFrame.state.context_uri : "";
+  innerFrame.state.context_uri =
+      (char*)realloc(innerFrame.state.context_uri, strlen(uri) + 1);
 
-  strcpy(innerFrame.state.context_uri, remoteFrame.state.context_uri);
+  strcpy(innerFrame.state.context_uri, uri);
 
   innerFrame.state.has_playing_track_index = true;
   innerFrame.state.playing_track_index = remoteFrame.state.playing_track_index;
