@@ -3,6 +3,7 @@
 #include <algorithm>  // for copy
 #include <climits>    // for CHAR_BIT
 #include <random>     // for default_random_engine, independent_bits_en...
+#include <stdexcept>  // for runtime_error
 
 #include "NanoPBHelper.h"  // for pbPutString, pbEncode, pbDecode
 #include "pb.h"            // for pb_byte_t
@@ -31,6 +32,12 @@ AuthChallenges::~AuthChallenges() {
 std::vector<uint8_t> AuthChallenges::prepareAuthPacket(
     std::vector<uint8_t>& authData, int authType, const std::string& deviceId,
     const std::string& username) {
+  // credentials can also come from user or file, they still have to fit
+  if (username.size() >= sizeof(authRequest.login_credentials.username) ||
+      authData.size() > sizeof(authRequest.login_credentials.auth_data.bytes)) {
+    throw std::runtime_error("Credentials are too long");
+  }
+
   // prepare authentication request proto
   pbPutString(username, authRequest.login_credentials.username);
 
